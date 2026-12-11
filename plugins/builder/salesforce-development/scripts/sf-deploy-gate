@@ -327,11 +327,15 @@ unresolved, multiple = sys.argv[3], sys.argv[5]
 try:
     cmd = json.loads(sys.argv[1]).get('tool_input', {}).get('command', '') or ''
     sys.path.insert(0, sys.argv[2])
-    from sf_shim import mutation_verb, scan_sf, target_orgs
+    from sf_shim import mutation_context_is_ambiguous, mutation_verb, scan_sf, target_orgs
     wanted = ('delete',) if sys.argv[4] == 'destructive' else ('deploy-start', 'deploy-quick')
     scan = scan_sf(cmd, heredoc_bodies='scan')
     calls = ([c for c in scan.calls if mutation_verb(c.argv) in wanted]
              or [c for c in scan.calls if mutation_verb(c.argv)])
+    if calls and (scan.opaque or scan.untraced):
+        # Another call hides in eval, sh -c or a backtick, so the visible call's target
+        # does not describe the whole line.
+        print(unresolved); sys.exit(0)
     if calls:
         # Every matching call is checked; '' stands for the default org.
         orgs, readable = [], True
@@ -351,6 +355,10 @@ try:
         orgs = list(dict.fromkeys(orgs))
         if len(orgs) > 1:
             print(multiple); sys.exit(0)
+        if orgs == [''] and mutation_context_is_ambiguous(cmd):
+            # The default org is read in the hook's cwd and environment; an inline
+            # SF_TARGET_ORG=, export or cd changes which org sf actually uses.
+            print(unresolved); sys.exit(0)
         if scan.unparsed:
             # The line could not be lexed, so the raw text may hold a decoy target.
             print(unresolved); sys.exit(0)
