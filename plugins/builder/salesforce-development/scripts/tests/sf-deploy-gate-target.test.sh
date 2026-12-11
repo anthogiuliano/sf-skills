@@ -39,6 +39,10 @@ check deny  'sf project deploy start -o my-prod -d force-app'
 # A second deploy hidden in eval/sh -c is not described by the visible call's target.
 check deny  'sf project deploy start -o my-sandbox -d force-app && bash -c "sf project deploy start -o my-prod -d force-app"'
 check deny  'sf project deploy start -o my-sandbox -d force-app && eval "sf project deploy start -o my-prod -d force-app"'
+# sf_shim marks a shell reading a heredoc as opaque too, so a heredoc-fed deploy denies.
+check deny  "bash <<'EOF'
+sf project deploy start -o my-sandbox -d force-app
+EOF"
 
 # With no -o, a changed org context means the default read by the hook is not sf's target.
 check deny  'SF_TARGET_ORG=my-prod sf project deploy start -d force-app'
